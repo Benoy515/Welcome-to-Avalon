@@ -7,7 +7,10 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "anthropic>=2.18.0",
+  "asyncio>=4.0.0",
+  "chalkcompute>=2.15.2",
   "chalkpy[postgresql,runtime]",
+  "claude-agent-sdk>=0.2.190",
   "pydantic>=2.14.4",
 ]
 
