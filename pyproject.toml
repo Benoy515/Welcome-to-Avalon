@@ -1,12 +1,14 @@
 
 [project]
-name = "[company_name]-chalk"
+name = "avalon-chalk"
 version = "0.1.0"
 description = "Chalk pilot for [company_name]"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+  "anthropic>=2.18.0",
   "chalkpy[postgresql,runtime]",
+  "pydantic>=2.14.4",
 ]
 
 [tool.uv]
