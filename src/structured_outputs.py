@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 from enum import Enum
 
-from pydantic import BaseModel, Literal
+from pydantic import BaseModel, Field
+from typing import Literal
 
 PlayerName = Literal[
     "Abhay", "Rith", "Soham", "Sahej", "Arnav", "Hassan", "Aneesh", "Bora", "Aashay"
@@ -41,8 +42,8 @@ class Vote(BaseModel):
 
 class Discuss(BaseModel):
     contribution: str = Field(max_length=1000)
+    done_speaking: bool
 
 
 class Assasinate(BaseModel):
     target: PlayerName
-
