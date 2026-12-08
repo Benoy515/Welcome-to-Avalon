@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 from enum import Enum
+from typing import Literal
 
-from pydantic import BaseModel, Literal
+from pydantic import BaseModel, Field
 
 PlayerName = Literal[
     "Abhay", "Rith", "Soham", "Sahej", "Arnav", "Hassan", "Aneesh", "Bora", "Aashay"
@@ -24,11 +25,11 @@ class RoundInfo:
 
 
 class ChooseTeamSize3(BaseModel):
-    team: set[PlayerNames] = Field(min_length=3, max_length=3)
+    team: set[PlayerName] = Field(min_length=3, max_length=3)
 
 
 class ChooseTeamSize4(BaseModel):
-    team: set[PlayerNames] = Field(min_length=4, max_length=4)
+    team: set[PlayerName] = Field(min_length=4, max_length=4)
 
 
 class ChooseTeamSize5(BaseModel):
@@ -45,4 +46,3 @@ class Discuss(BaseModel):
 
 class Assasinate(BaseModel):
     target: PlayerName
-
