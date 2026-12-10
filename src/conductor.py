@@ -245,8 +245,8 @@ class Conductor:
                     else:  
                         tg.create_task(self.discussionQuery(prompt + transcripts[pID], sessionID, pID))
 
+            counter = 0
             for pID in self.player_ids:
-                counter = 0
                 if self.mBoard.dSpeaking[pID] == True:
                     counter += 1
             if counter == self.num_players:
@@ -275,10 +275,7 @@ async def main():
     cd = Conductor(4)
     await cd.setup_players()
     print("*" * 30)
-    print(cd.agent_sessions)
     print("\n\n\n")
-    await cd.run_mission(["Sahej", "Rith", "Soham"], 4)
-    print(cd.round_log[3])
     await cd.discuss(4)
 
 
