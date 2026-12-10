@@ -99,7 +99,7 @@ class Conductor:
 
         self.agent_sessions = {name: t.result() for name, t in tasks.items()}
 
-    async def initialize_player(self, prompt: str, name: str):
+    async def initialize_player(self, prompt: str, name: str) -> str:
         opts = ClaudeAgentOptions(
             tools=[],  # Removes all built-in tools (Bash, Read, Write, etc.)
             allowed_tools=["StructuredOutput"],  # Auto-approves only schema validation
@@ -115,11 +115,32 @@ class Conductor:
                     print(msg.result)
                     print("-" * 30)
                     return msg.session_id
+        raise RuntimeError("Did not succeed in agent call on initialization.")
+
+    async def run_mission(self, members: list[str], mission_number: int):
+        async with asyncio.TaskGroup() as tg:
+            tasks = {}
+            for agent_name in members:
+                tasks[agent_name] = tg.create_task(
+                    self.vote("Vote negative if your name starts with R.", agent_name)
+                )
+        votes = {name: t.result() for name, t in tasks.items()}
+        good_count = list(votes.values()).count(True)
+        evil_count = list(votes.values()).count(False)
+        self.round_log[mission_number - 1] = RoundInfo(
+            RoundResult.PASS
+            if evil_count <= (mission_number == 4)
+            else RoundResult.FAIL,
+            set(members),
+            len(members),
+            good_count,
+            evil_count,
+        )
 
     async def vote(self, prompt: str, name: str) -> bool:
         opts = ClaudeAgentOptions(
             allowed_tools=["StructuredOutput"],
-            session_id=self.agent_sessions[name],
+            resume=self.agent_sessions[name],
             output_format={
                 "type": "json_schema",
                 "schema": Vote.model_json_schema(),
@@ -132,12 +153,17 @@ class Conductor:
                     if msg.is_error or msg.structured_output is None:
                         raise RuntimeError(f"no structured output: {msg.subtype}")
                     return Vote.model_validate(msg.structured_output).affirmative
-        raise RuntimeError("Did not succeed in agent call.")
+        raise RuntimeError("Did not succeed in agent call on vote.")
 
 
 async def main():
-    cd = Conductor(3)
+    cd = Conductor(4)
     await cd.setup_players()
+    print("*" * 30)
+    print(cd.agent_sessions)
+    print("\n\n\n")
+    await cd.run_mission(["Sahej", "Rith", "Soham"], 4)
+    print(cd.round_log[3])
 
 
 if __name__ == "__main__":

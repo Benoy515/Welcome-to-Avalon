@@ -40,7 +40,7 @@ TEAM_SIZE_TO_MODEL = {3: ChooseTeamSize3, 4: ChooseTeamSize4, 5: ChooseTeamSize5
 
 
 class Vote(BaseModel):
-    vote_to_pass: bool
+    affirmative: bool
 
 
 class Discuss(BaseModel):
