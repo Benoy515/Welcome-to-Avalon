@@ -121,9 +121,9 @@ class Conductor:
     async def discuss(self, turnMax: int):
         # agents are already intialized, refer to them by session ID, give them the directive, and only let them respond in structured output
         transcripts = {} #indexed by sessionID
-        
 
         for i in range(turnMax):
+            self.mBoard.clear()
             prompt = f"This is turn {i} of {turnMax} of the discussion, respond with your message that you wish all the agents to hear, or you can elect to pass by filling out the done_speaking portion to True in the given tool. Your personal transcript with your secret key (player ID) as your delimiter of what everyone said last round:"
             async with asyncio.TaskGroup() as tg:
                 for pID in [*self.player_ids]:
@@ -133,6 +133,13 @@ class Conductor:
                     else:  
                         tg.create_task(self.discussionQuery(prompt + transcripts[pID], sessionID, pID))
 
+            for pID in self.player_ids:
+                counter = 0
+                if self.mBoard.dSpeaking[pID] == True:
+                    counter += 1
+            if counter == self.num_players:
+                break
+                
             for pID in self.player_ids:
                 transcripts[pID] = self.mBoard.compileTranscript(pID)
             print(list(transcripts.values())[0])  
@@ -146,7 +153,7 @@ class Conductor:
                     ),
         ):
             if isinstance(message, ResultMessage) and message.subtype == "success":
-                self.mBoard.uploadMessage(playerID, message.result)
+                self.mBoard.uploadMessage(playerID, Discuss.model_validate(message.structured_output))
 
 
 
