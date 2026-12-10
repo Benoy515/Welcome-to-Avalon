@@ -13,7 +13,13 @@ from claude_agent_sdk import (
 )
 
 from .messageBoard import MessageBoard
-from .structured_outputs import RoundInfo, RoundResult, Vote
+from .structured_outputs import (
+    TEAM_SIZE_TO_MODEL,
+    Assasinate,
+    RoundInfo,
+    RoundResult,
+    Vote,
+)
 
 
 def test():
@@ -67,6 +73,17 @@ class Conductor:
         self.round_num = 0
 
         self.mBoard = MessageBoard(self.player_ids)
+
+    async def game_loop(self):
+        good_rounds = bad_rounds = 0
+        for i, round in enumerate(self.round_log):
+            captain = self.players[i]
+            team = await self.choose_team(captain, round.player_count)
+            await self.handle_discussion(team)
+
+    async def handle_discussion(self, team: list[str]):
+        # TODO
+        pass
 
     async def setup_players(self):
         async with asyncio.TaskGroup() as tg:
@@ -137,6 +154,23 @@ class Conductor:
             evil_count,
         )
 
+    async def vote_on_team(self, captain: str, team: list[str]) -> bool:
+        voters = [name for name in self.players if name != captain]
+        async with asyncio.TaskGroup() as tg:
+            tasks = {}
+            for agent_name in voters:
+                tasks[agent_name] = tg.create_task(
+                    self.vote(
+                        f"Vote to approve or deny this team: [{', '.join(team)}]",
+                        agent_name,
+                    )
+                )
+        votes = {name: t.result() for name, t in tasks.items()}
+        ayes = list(votes.values()).count(True)
+        nays = list(votes.values()).count(False)
+
+        return ayes >= nays
+
     async def vote(self, prompt: str, name: str) -> bool:
         opts = ClaudeAgentOptions(
             allowed_tools=["StructuredOutput"],
@@ -153,6 +187,45 @@ class Conductor:
                     if msg.is_error or msg.structured_output is None:
                         raise RuntimeError(f"no structured output: {msg.subtype}")
                     return Vote.model_validate(msg.structured_output).affirmative
+        raise RuntimeError("Did not succeed in agent call on vote.")
+
+    async def choose_team(self, name: str, team_size: int) -> list[str]:
+        ChooseTeamModel = TEAM_SIZE_TO_MODEL[team_size]
+        opts = ClaudeAgentOptions(
+            allowed_tools=["StructuredOutput"],
+            resume=self.agent_sessions[name],
+            output_format={
+                "type": "json_schema",
+                "schema": ChooseTeamModel.model_json_schema(),
+            },
+        )
+        async with ClaudeSDKClient(opts) as client:
+            await client.query(
+                prompt=f"Choose a team of size {team_size} to go on the next mission. You may pick yourself."
+            )
+            async for msg in client.receive_messages():
+                if isinstance(msg, ResultMessage):
+                    if msg.is_error or msg.structured_output is None:
+                        raise RuntimeError(f"no structured output: {msg.subtype}")
+                    return ChooseTeamModel.model_validate(msg.structured_output).team  # type: ignore
+        raise RuntimeError("Did not succeed in agent call on vote.")
+
+    async def assasinate(self, name: str) -> str:
+        opts = ClaudeAgentOptions(
+            allowed_tools=["StructuredOutput"],
+            resume=self.agent_sessions[name],
+            output_format={
+                "type": "json_schema",
+                "schema": Assasinate.model_json_schema(),
+            },
+        )
+        async with ClaudeSDKClient(opts) as client:
+            await client.query(prompt="Choose who you pick as Merlin to assasinate.")
+            async for msg in client.receive_messages():
+                if isinstance(msg, ResultMessage):
+                    if msg.is_error or msg.structured_output is None:
+                        raise RuntimeError(f"no structured output: {msg.subtype}")
+                    return Assasinate.model_validate(msg.structured_output).target
         raise RuntimeError("Did not succeed in agent call on vote.")
 
 
