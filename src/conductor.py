@@ -1,8 +1,8 @@
 import asyncio
-from tkinter import Message
 import uuid
 from collections import defaultdict
 from random import shuffle
+from tkinter import Message
 
 from anthropic import Anthropic
 from claude_agent_sdk import (
@@ -17,11 +17,11 @@ from .messageBoard import MessageBoard
 from .structured_outputs import (
     TEAM_SIZE_TO_MODEL,
     Assasinate,
+    Discuss,
     RoundInfo,
     RoundResult,
     Vote,
 )
-
 
 # def test():
 #     cond = Conductor(8)
@@ -76,15 +76,27 @@ class Conductor:
         self.mBoard = MessageBoard(self.player_ids)
 
     async def game_loop(self):
-        good_rounds = bad_rounds = 0
+        captain_counter = 0
         for i, round in enumerate(self.round_log):
-            captain = self.players[i]
+            captain = self.players[captain_counter]
             team = await self.choose_team(captain, round.player_count)
-            await self.handle_discussion(team)
+            await self.discuss(10, team)
+            for team_choosing_attempt in range(3):
+                result = await self.vote_on_team(captain, team)
+                captain_counter += 1
+                if result:
+                    break
+            else:
+                print("You passed too many times: evil people win.")
+                break
 
-    async def handle_discussion(self, team: list[str]):
-        # TODO
-        pass
+            await self.run_mission(team, i + 1)
+            if len([r for r in self.round_log if r.result == RoundResult.PASS]) >= 3:
+                print("Good guys win!")
+                break
+            if len([r for r in self.round_log if r.result == RoundResult.FAIL]) >= 3:
+                print("Bad guys win :(")
+                break
 
     async def setup_players(self):
         async with asyncio.TaskGroup() as tg:
@@ -167,7 +179,7 @@ class Conductor:
                     )
                 )
         votes = {name: t.result() for name, t in tasks.items()}
-        ayes = list(votes.values()).count(True)
+        ayes = list(votes.values()).count(True) + 1
         nays = list(votes.values()).count(False)
 
         return ayes >= nays
@@ -229,21 +241,30 @@ class Conductor:
                     return Assasinate.model_validate(msg.structured_output).target
         raise RuntimeError("Did not succeed in agent call on vote.")
 
-
-    async def discuss(self, turnMax: int):
+    async def discuss(self, turnMax: int, team: list[str]):
         # agents are already intialized, refer to them by session ID, give them the directive, and only let them respond in structured output
-        transcripts = {} #indexed by sessionID
+        transcripts = {}  # indexed by sessionID
 
         for i in range(turnMax):
             self.mBoard.clear()
-            prompt = f"This is turn {i} of {turnMax} of the discussion, respond with your message that you wish all the agents to hear, or you can elect to pass by filling out the done_speaking portion to True in the given tool. Your personal transcript with your secret key (player ID) as your delimiter of what everyone said last round:"
+            prompt = f"This is turn {i} of {turnMax} of the discussion, respond with your message that you wish all the players to hear, or you can elect to pass by filling out the done_speaking portion to True in the given tool. Your personal transcript with your secret key (player ID) as your delimiter of what everyone said last round. This rounds team is [{', '.join(team)}]"
             async with asyncio.TaskGroup() as tg:
                 for pID in [*self.player_ids]:
                     sessionID = self.agent_sessions[self.player_ids[pID]]
                     if i == 0:
-                        tg.create_task(self.discussionQuery(prompt + "None yet: this is the first round.", sessionID, pID))
-                    else:  
-                        tg.create_task(self.discussionQuery(prompt + transcripts[pID], sessionID, pID))
+                        tg.create_task(
+                            self.discussionQuery(
+                                prompt + "None yet: this is the first round.",
+                                sessionID,
+                                pID,
+                            )
+                        )
+                    else:
+                        tg.create_task(
+                            self.discussionQuery(
+                                prompt + transcripts[pID], sessionID, pID
+                            )
+                        )
 
             counter = 0
             for pID in self.player_ids:
@@ -251,32 +272,39 @@ class Conductor:
                     counter += 1
             if counter == self.num_players:
                 break
-                
+
             for pID in self.player_ids:
                 transcripts[pID] = self.mBoard.compileTranscript(pID)
-            print(list(transcripts.values())[0])  
-    
-    async def discussionQuery(self, prompt: str, session_id: str, playerID: str):
+            print(list(transcripts.values())[0])
+
+    async def discussionQuery(self, prompt: str, session_id: str, playerID):
         async for message in query(
             prompt=prompt,
-                    options=ClaudeAgentOptions(
-                        resume = session_id,
-                        allowed_tools=["StructuredOutput"],
-                    ),
+            options=ClaudeAgentOptions(
+                resume=session_id,
+                allowed_tools=["StructuredOutput"],
+                output_format={
+                    "type": "json_schema",
+                    "schema": Discuss.model_json_schema(),
+                },
+            ),
         ):
-            if isinstance(message, ResultMessage) and message.subtype == "success":
-                self.mBoard.uploadMessage(playerID, Discuss.model_validate(message.structured_output))
+            if isinstance(message, ResultMessage):
+                if message.is_error or message.structured_output is None:
+                    raise RuntimeError(f"no structured output: {message.subtype}")
+
+                self.mBoard.uploadMessage(
+                    playerID, Discuss.model_validate(message.structured_output)
+                )
 
 
-
-
-        
 async def main():
     cd = Conductor(4)
     await cd.setup_players()
     print("*" * 30)
+    print(cd.players)
     print("\n\n\n")
-    await cd.discuss(4)
+    await cd.game_loop()
 
 
 if __name__ == "__main__":
