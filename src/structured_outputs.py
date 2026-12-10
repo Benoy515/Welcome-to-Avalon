@@ -44,7 +44,7 @@ class Vote(BaseModel):
 
 
 class Discuss(BaseModel):
-    contribution: str = Field(max_length=1000)
+    contribution: str = Field(max_length=500)
     done_speaking: bool
 
 
