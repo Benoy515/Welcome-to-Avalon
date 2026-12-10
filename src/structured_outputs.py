@@ -3,7 +3,6 @@ from enum import Enum
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from typing import Literal
 
 PlayerName = Literal[
     "Abhay", "Rith", "Soham", "Sahej", "Arnav", "Hassan", "Aneesh", "Bora", "Aashay"
@@ -35,6 +34,9 @@ class ChooseTeamSize4(BaseModel):
 
 class ChooseTeamSize5(BaseModel):
     team: set[PlayerName] = Field(min_length=5, max_length=5)
+
+
+TEAM_SIZE_TO_MODEL = {3: ChooseTeamSize3, 4: ChooseTeamSize4, 5: ChooseTeamSize5}
 
 
 class Vote(BaseModel):

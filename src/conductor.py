@@ -3,6 +3,7 @@ import uuid
 from collections import defaultdict
 from random import shuffle
 
+from anthropic import Anthropic
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
@@ -11,9 +12,9 @@ from claude_agent_sdk import (
     query,
 )
 
-from .structured_outputs import RoundInfo, RoundResult
-from anthropic import Anthropic
 from .messageBoard import MessageBoard
+from .structured_outputs import RoundInfo, RoundResult, Vote
+
 
 def test():
     cond = Conductor(8)
@@ -22,6 +23,7 @@ def test():
     print(cond.mBoard.board[testID])
     cond.mBoard.clear()
     print(cond.mBoard.board[testID])
+
 
 class Conductor:
     def __init__(self, num_players: int):
@@ -55,7 +57,7 @@ class Conductor:
         shuffle(roles)
 
         self.player_roles = {player: role for player, role in zip(self.players, roles)}
-        self.player_roles_reversed: dict[str, list[str]]= defaultdict(list)
+        self.player_roles_reversed: dict[str, list[str]] = defaultdict(list)
         for player in self.players:
             self.player_roles_reversed[self.player_roles[player]].append(player)
 
@@ -63,8 +65,8 @@ class Conductor:
             RoundInfo(RoundResult.EMPTY, set(), i, 0, 0) for i in [3, 4, 4, 5, 5]
         ]
         self.round_num = 0
-        
-        self.mBoard = MessageBoard(self.player_ids)        
+
+        self.mBoard = MessageBoard(self.player_ids)
 
     async def setup_players(self):
         async with asyncio.TaskGroup() as tg:
@@ -110,11 +112,27 @@ class Conductor:
             async for msg in client.receive_response():
                 if isinstance(msg, ResultMessage):
                     print("-" * 30)
-                    print("Name")
-                    print()
                     print(msg.result)
                     print("-" * 30)
                     return msg.session_id
+
+    async def vote(self, prompt: str, name: str) -> bool:
+        opts = ClaudeAgentOptions(
+            allowed_tools=["StructuredOutput"],
+            session_id=self.agent_sessions[name],
+            output_format={
+                "type": "json_schema",
+                "schema": Vote.model_json_schema(),
+            },
+        )
+        async with ClaudeSDKClient(opts) as client:
+            await client.query(prompt=prompt)
+            async for msg in client.receive_messages():
+                if isinstance(msg, ResultMessage):
+                    if msg.is_error or msg.structured_output is None:
+                        raise RuntimeError(f"no structured output: {msg.subtype}")
+                    return Vote.model_validate(msg.structured_output).affirmative
+        raise RuntimeError("Did not succeed in agent call.")
 
 
 async def main():
